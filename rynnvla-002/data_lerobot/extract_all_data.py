@@ -84,6 +84,13 @@ def process_episode_file(episode_path):
         return None
 
 
+def _frame_complete(paths):
+    try:
+        return all(os.path.isfile(path) and os.path.getsize(path) > 0 for path in paths)
+    except FileNotFoundError:
+        return False
+
+
 def save_processed_data(output_dir, front_images, wrist_images, abs_action_sequences, rel_action_sequences, states):
     """
     Saves the processed data. Images and states are saved as individual files,
@@ -105,20 +112,25 @@ def save_processed_data(output_dir, front_images, wrist_images, abs_action_seque
         abs_action_sequence_dir = os.path.join(abs_action_dir, f"action_{i}")
         rel_action_sequence_dir = os.path.join(rel_action_dir, f"action_{i}")
 
-        if os.path.exists(abs_action_sequence_dir):
+        front_path = os.path.join(front_image_dir, f"image_{i}.png")
+        wrist_path = os.path.join(wrist_image_dir, f"image_{i}.png")
+        state_path = os.path.join(state_dir, f"state_{i}.npy")
+        abs_paths = [os.path.join(abs_action_sequence_dir, f"{step}.npy") for step in range(len(abs_action_sequences[i]))]
+        rel_paths = [os.path.join(rel_action_sequence_dir, f"{step}.npy") for step in range(len(rel_action_sequences[i]))]
+        if _frame_complete([front_path, wrist_path, state_path, *abs_paths, *rel_paths]):
             continue
 
-        Image.fromarray(front_images[i]).save(os.path.join(front_image_dir, f"image_{i}.png"))
-        Image.fromarray(wrist_images[i]).save(os.path.join(wrist_image_dir, f"image_{i}.png"))
-        np.save(os.path.join(state_dir, f"state_{i}.npy"), states[i])
+        Image.fromarray(front_images[i]).save(front_path)
+        Image.fromarray(wrist_images[i]).save(wrist_path)
+        np.save(state_path, states[i])
 
         os.makedirs(abs_action_sequence_dir, exist_ok=True)
-        for j in range(len(abs_action_sequences[i])):
-            np.save(os.path.join(abs_action_sequence_dir, f"{j}.npy"), abs_action_sequences[i][j])
+        for path, action in zip(abs_paths, abs_action_sequences[i]):
+            np.save(path, action)
         
         os.makedirs(rel_action_sequence_dir, exist_ok=True)
-        for j in range(len(rel_action_sequences[i])):
-            np.save(os.path.join(rel_action_sequence_dir, f"{j}.npy"), rel_action_sequences[i][j])
+        for path, action in zip(rel_paths, rel_action_sequences[i]):
+            np.save(path, action)
 
 
 def generate_output_path(hdf5_path, instruction, base_output_dir):
